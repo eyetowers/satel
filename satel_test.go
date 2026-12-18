@@ -218,15 +218,14 @@ func Test_TransformCode(t *testing.T) {
 	}
 }
 
-func Test_TransformSubscription(t *testing.T) {
-
+func TestSubscribe(t *testing.T) {
 	cases := []struct {
 		name   string
 		input  []StateType
 		expect []byte
 	}{
 		{
-			"1",
+			"first eight states",
 			[]StateType{
 				ZoneViolation,
 				ZoneTamper,
@@ -240,7 +239,7 @@ func Test_TransformSubscription(t *testing.T) {
 			[]byte{0x7F, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 		},
 		{
-			"2",
+			"multiple bytes",
 			[]StateType{
 				ZoneViolation,
 				ZoneTamper,
@@ -255,29 +254,62 @@ func Test_TransformSubscription(t *testing.T) {
 			[]byte{0x7F, 0xFF, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 		},
 		{
-			"3",
+			"empty subscription",
 			[]StateType{},
 			[]byte{0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 		},
 		{
-			"4",
+			"partition states",
 			[]StateType{
 				ArmedPartition,
 				PartitionArmedInMode2,
 			},
 			[]byte{0x7F, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 		},
+		{
+			"last supported state",
+			[]StateType{ZoneIsolate},
+			[]byte{0x7F, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+		},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			// Given.
+			s, written := commandTestClient()
+
 			// When.
-			result := transformSubscription(c.input...)
+			err := s.Subscribe(c.input...)
 
 			// Then.
-			require.Equal(t, c.expect, result)
+			require.NoError(t, err)
+			require.Equal(t, frame(c.expect...), written.Bytes())
 		})
 	}
+}
+
+func TestSubscribeInvalidStateType(t *testing.T) {
+	for _, invalid := range []StateType{ZoneIsolate + 1, 95, 96, 255} {
+		t.Run(fmt.Sprintf("%d", invalid), func(t *testing.T) {
+			// Given.
+			s, written := commandTestClient()
+
+			// When.
+			err := s.Subscribe(ZoneViolation, invalid)
+
+			// Then.
+			require.ErrorIs(t, err, ErrInvalidStateType)
+			require.False(t, ShouldReconnect(err))
+			require.Zero(t, written.Len())
+		})
+	}
+}
+
+func TestStateTypeString(t *testing.T) {
+	require.Equal(t, "zone-violation", ZoneViolation.String())
+	require.Equal(t, "zone-isolate", ZoneIsolate.String())
+	require.Equal(t, "StateType(39)", StateType(39).String())
+	require.Equal(t, "StateType(255)", StateType(255).String())
 }
 
 func TestShouldReconnect(t *testing.T) {

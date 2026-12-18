@@ -35,6 +35,9 @@ var (
 
 	// ErrInvalidMode means the requested arming mode is outside 0–3.
 	ErrInvalidMode = errors.New("invalid arming mode")
+
+	// ErrInvalidStateType means a subscription includes an unsupported state.
+	ErrInvalidStateType = errors.New("invalid state type")
 )
 
 // ShouldReconnect reports whether err indicates the client session is no longer
@@ -399,9 +402,13 @@ func (s *Satel) getPartition(partition uint64) (Partition, error) {
 
 // Subscribe enables push updates for the given state types. The panel will send frames
 // whenever those states change; the client delivers them to the Handler.
+// An unsupported state returns ErrInvalidStateType without changing the subscription.
 func (s *Satel) Subscribe(states ...StateType) error {
-	err := s.sendCmdWithResultCheck(transformSubscription(states...))
+	payload, err := transformSubscription(states...)
 	if err != nil {
+		return err
+	}
+	if err := s.sendCmdWithResultCheck(payload); err != nil {
 		return fmt.Errorf("failed to subscribe: %w", err)
 	}
 	return nil

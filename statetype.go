@@ -1,5 +1,7 @@
 package satel
 
+import "fmt"
+
 // StateType identifies a kind of state (zone, partition, output, trouble, etc.)
 // used in Subscribe and in Handler callbacks.
 type StateType byte
@@ -90,5 +92,8 @@ var StateTypeStrings = [...]string{
 }
 
 func (c StateType) String() string {
+	if int(c) >= len(StateTypeStrings) {
+		return fmt.Sprintf("StateType(%d)", byte(c))
+	}
 	return StateTypeStrings[c]
 }
