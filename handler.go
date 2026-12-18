@@ -43,6 +43,8 @@ type Handler interface {
 	OnPartitionWithViolatedZones(index int, state, initial bool)
 	OnZoneIsolate(index int, state, initial bool)
 
+	// OnTroublePart3 reports indices from 1 through [TroublePart3MaxRadioIndex]
+	// independently for each trouble type.
 	OnTroublePart3(index int, troubleType Trouble3Type, trouble, initial bool)
 	OnError(err error)
 }
