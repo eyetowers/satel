@@ -438,10 +438,17 @@ func isClosedConnError(err error) bool {
 }
 
 type stubConn struct {
+	reader  io.Reader
 	onWrite func([]byte)
 }
 
-func (stubConn) Read(_ []byte) (int, error) { return 0, io.EOF }
+func (c stubConn) Read(b []byte) (int, error) {
+	if c.reader == nil {
+		return 0, io.EOF
+	}
+	return c.reader.Read(b)
+}
+
 func (c stubConn) Write(b []byte) (int, error) {
 	if c.onWrite != nil {
 		c.onWrite(b)
