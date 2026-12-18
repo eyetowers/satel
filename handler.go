@@ -78,7 +78,8 @@ func handlerFunc(h Handler, cmd StateType) func(int, bool, bool) {
 		h.OnStatusBit,
 		h.OnTroublePart1,
 		h.OnTroublePart2,
-		h.OnTroublePart4,
+		// TroublePart3 is decoded separately in read.
+		TroublePart4: h.OnTroublePart4,
 		h.OnTroublePart5,
 		h.OnTroubleMemoryPart1,
 		h.OnTroubleMemoryPart2,
