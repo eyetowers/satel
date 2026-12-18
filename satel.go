@@ -452,11 +452,6 @@ func (s *Satel) ClearAlarm(index int) error {
 	return s.sendBitmapCommand(0x85, 4, index)
 }
 
-// AlarmCheck triggers alarm verification for the given partition index.
-func (s *Satel) AlarmCheck(index int) error {
-	return s.sendBitmapCommand(0x13, 4, index)
-}
-
 // ZoneBypass bypasses the given zone (excludes it from arming).
 func (s *Satel) ZoneBypass(zone int) error {
 	return s.sendBitmapCommand(0x86, s.cmdSize, zone)
