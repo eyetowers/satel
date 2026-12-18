@@ -592,9 +592,8 @@ func (s *Satel) read() {
 }
 
 func (s *Satel) handleTroublePart3(i, j int, bb, index byte, c command) {
-	byteSegment := 15
-	troubleType := i / byteSegment
-	idx := (i % byteSegment * 8) + j + 1
+	troubleType := i / troublePart3BitmapBytes
+	idx := (i % troublePart3BitmapBytes * 8) + j + 1
 	if !s.closing.Load() {
 		s.handler.OnTroublePart3(idx, Trouble3Type(troubleType), bb&index != 0, !c.initialized)
 	}
