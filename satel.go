@@ -32,6 +32,9 @@ var (
 	// ErrInvalidID means a partition, zone or output ID cannot fit in the
 	// command bitmap, even if the device can be discovered.
 	ErrInvalidID = errors.New("invalid device ID")
+
+	// ErrInvalidMode means the requested arming mode is outside 0–3.
+	ErrInvalidMode = errors.New("invalid arming mode")
 )
 
 // ShouldReconnect reports whether err indicates the client session is no longer
@@ -406,21 +409,30 @@ func (s *Satel) Subscribe(states ...StateType) error {
 
 // ArmPartition arms the given partition in the specified mode (0–3).
 func (s *Satel) ArmPartition(mode, partition int) error {
-	return s.sendBitmapCommand(byte(0x80+mode), 4, partition)
+	return s.sendArmCommand(0x80, mode, partition)
 }
 
+// ArmPartitionNoDelay arms the partition in the specified mode (0–3) without exit delay.
 func (s *Satel) ArmPartitionNoDelay(mode, partition int) error {
-	return s.sendBitmapCommand(byte(0x80+mode), 4, partition, 0x80)
+	return s.sendArmCommand(0x80, mode, partition, 0x80)
 }
 
-// ForceArmPartition arms the partition even if zones are violated (e.g. open door).
+// ForceArmPartition arms the partition in mode 0–3 even if zones are violated (e.g. open door).
 func (s *Satel) ForceArmPartition(mode, partition int) error {
-	return s.sendBitmapCommand(byte(0xA0+mode), 4, partition)
+	return s.sendArmCommand(0xA0, mode, partition)
 }
 
-// ForceArmPartitionNoDelay force-arms the partition without exit delay.
+// ForceArmPartitionNoDelay force-arms the partition in mode 0–3 without exit delay.
 func (s *Satel) ForceArmPartitionNoDelay(mode, partition int) error {
-	return s.sendBitmapCommand(byte(0xA0+mode), 4, partition, 0x80)
+	return s.sendArmCommand(0xA0, mode, partition, 0x80)
+}
+
+func (s *Satel) sendArmCommand(base byte, mode, partition int, suffix ...byte) error {
+	// Validate before computing the opcode: 0x80 + 4 would disarm the partition.
+	if mode < 0 || mode > 3 {
+		return fmt.Errorf("%w: %d outside range 0..3", ErrInvalidMode, mode)
+	}
+	return s.sendBitmapCommand(base+byte(mode), 4, partition, suffix...)
 }
 
 // DisarmPartition disarms the given partition.

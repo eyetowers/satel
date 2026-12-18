@@ -365,6 +365,61 @@ func Test_decodeSatelDeviceInfo(t *testing.T) {
 	})
 }
 
+func commandTestClient() (*Satel, *bytes.Buffer) {
+	var written bytes.Buffer
+	s := &Satel{cmdSize: 16, usercode: transformCode("0000"), cmdTimeout: CmdTimeout}
+	s.conn = stubConn{onWrite: func(data []byte) {
+		written.Write(data)
+		s.returnResponse(ResponseStatusCmd, byte(Ok))
+	}}
+	return s, &written
+}
+
+func TestInvalidArmMode(t *testing.T) {
+	cases := []struct {
+		name string
+		arm  func(*Satel, int, int) error
+	}{
+		{"arm", (*Satel).ArmPartition},
+		{"arm no delay", (*Satel).ArmPartitionNoDelay},
+		{"force arm", (*Satel).ForceArmPartition},
+		{"force arm no delay", (*Satel).ForceArmPartitionNoDelay},
+	}
+	for _, tc := range cases {
+		for _, mode := range []int{-1, 4, 5, 256} {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, mode), func(t *testing.T) {
+				// Given.
+				s, written := commandTestClient()
+
+				// When.
+				err := tc.arm(s, mode, 1)
+
+				// Then.
+				require.ErrorIs(t, err, ErrInvalidMode)
+				require.False(t, ShouldReconnect(err))
+				require.Zero(t, written.Len())
+			})
+		}
+	}
+}
+
+func TestAlarmCheckInvalidID(t *testing.T) {
+	for _, id := range []int{-1, 0, 33, 256} {
+		t.Run(fmt.Sprint(id), func(t *testing.T) {
+			// Given.
+			s, written := commandTestClient()
+
+			// When.
+			err := s.AlarmCheck(id)
+
+			// Then.
+			require.ErrorIs(t, err, ErrInvalidID)
+			require.False(t, ShouldReconnect(err))
+			require.Zero(t, written.Len())
+		})
+	}
+}
+
 func TestCommandBounds(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -379,7 +434,6 @@ func TestCommandBounds(t *testing.T) {
 		{"force arm no delay", 0xA0, 4, []byte{0x80}, func(s *Satel, id int) error { return s.ForceArmPartitionNoDelay(0, id) }},
 		{"disarm", 0x84, 4, nil, (*Satel).DisarmPartition},
 		{"clear alarm", 0x85, 4, nil, (*Satel).ClearAlarm},
-		{"alarm check", 0x13, 4, nil, (*Satel).AlarmCheck},
 		{"bypass", 0x86, 16, nil, (*Satel).ZoneBypass},
 		{"unbypass", 0x87, 16, nil, (*Satel).ZoneUnBypass},
 		{"output on", 0x88, 16, nil, func(s *Satel, id int) error { return s.SetOutput(id, true) }},
@@ -390,12 +444,7 @@ func TestCommandBounds(t *testing.T) {
 		for _, id := range []int{-1, 0, 1, maxID, maxID + 1, 256} {
 			t.Run(fmt.Sprintf("%s/%d", tc.name, id), func(t *testing.T) {
 				// Given.
-				var written []byte
-				s := &Satel{cmdSize: 16, usercode: transformCode("0000"), cmdTimeout: CmdTimeout}
-				s.conn = stubConn{onWrite: func(data []byte) {
-					written = data
-					s.returnResponse(ResponseStatusCmd, byte(Ok))
-				}}
+				s, written := commandTestClient()
 
 				// When.
 				err := tc.send(s, id)
@@ -410,11 +459,11 @@ func TestCommandBounds(t *testing.T) {
 				default:
 					require.ErrorIs(t, err, ErrInvalidID)
 					require.False(t, ShouldReconnect(err))
-					require.Nil(t, written)
+					require.Zero(t, written.Len())
 					return
 				}
 				require.NoError(t, err)
-				require.Equal(t, frame(appendBytes([]byte{tc.cmd}, s.usercode, bitmap, tc.suffix)...), written)
+				require.Equal(t, frame(appendBytes([]byte{tc.cmd}, s.usercode, bitmap, tc.suffix)...), written.Bytes())
 			})
 		}
 	}
