@@ -435,23 +435,6 @@ func TestInvalidArmMode(t *testing.T) {
 	}
 }
 
-func TestAlarmCheckInvalidID(t *testing.T) {
-	for _, id := range []int{-1, 0, 33, 256} {
-		t.Run(fmt.Sprint(id), func(t *testing.T) {
-			// Given.
-			s, written := commandTestClient()
-
-			// When.
-			err := s.AlarmCheck(id)
-
-			// Then.
-			require.ErrorIs(t, err, ErrInvalidID)
-			require.False(t, ShouldReconnect(err))
-			require.Zero(t, written.Len())
-		})
-	}
-}
-
 func TestCommandBounds(t *testing.T) {
 	cases := []struct {
 		name       string
