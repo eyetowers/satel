@@ -28,6 +28,10 @@ var (
 	ErrProtocolViolation = errors.New("response violates protocol")
 	ErrDeviceNotFound    = errors.New("requested device not found")
 	ErrTimeout           = fmt.Errorf("timeout (%s), no response", CmdTimeout.String())
+
+	// ErrInvalidID means a partition, zone or output ID cannot fit in the
+	// command bitmap, even if the device can be discovered.
+	ErrInvalidID = errors.New("invalid device ID")
 )
 
 // ShouldReconnect reports whether err indicates the client session is no longer
@@ -402,55 +406,46 @@ func (s *Satel) Subscribe(states ...StateType) error {
 
 // ArmPartition arms the given partition in the specified mode (0–3).
 func (s *Satel) ArmPartition(mode, partition int) error {
-	bytes := s.prepareCommand(byte(0x80+mode), 4, partition)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(byte(0x80+mode), 4, partition)
 }
 
 func (s *Satel) ArmPartitionNoDelay(mode, partition int) error {
-	bytes := s.prepareCommand(byte(0x80+mode), 4, partition)
-	bytes = append(bytes, 0x80)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(byte(0x80+mode), 4, partition, 0x80)
 }
 
 // ForceArmPartition arms the partition even if zones are violated (e.g. open door).
 func (s *Satel) ForceArmPartition(mode, partition int) error {
-	bytes := s.prepareCommand(byte(0xA0+mode), 4, partition)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(byte(0xA0+mode), 4, partition)
 }
 
 // ForceArmPartitionNoDelay force-arms the partition without exit delay.
 func (s *Satel) ForceArmPartitionNoDelay(mode, partition int) error {
-	bytes := s.prepareCommand(byte(0xA0+mode), 4, partition)
-	bytes = append(bytes, 0x80)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(byte(0xA0+mode), 4, partition, 0x80)
 }
 
 // DisarmPartition disarms the given partition.
 func (s *Satel) DisarmPartition(partition int) error {
-	bytes := s.prepareCommand(byte(0x84), 4, partition)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(0x84, 4, partition)
 }
 
 // ClearAlarm clears the alarm for the given partition index.
 func (s *Satel) ClearAlarm(index int) error {
-	bytes := s.prepareCommand(byte(0x85), 4, index)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(0x85, 4, index)
 }
 
 // AlarmCheck triggers alarm verification for the given partition index.
 func (s *Satel) AlarmCheck(index int) error {
-	bytes := s.prepareCommand(byte(0x13), 4, index)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendBitmapCommand(0x13, 4, index)
 }
 
 // ZoneBypass bypasses the given zone (excludes it from arming).
 func (s *Satel) ZoneBypass(zone int) error {
-	return s.sendZoneOrOutputCommand(0x86, zone)
+	return s.sendBitmapCommand(0x86, s.cmdSize, zone)
 }
 
 // ZoneUnBypass removes bypass from the given zone.
 func (s *Satel) ZoneUnBypass(zone int) error {
-	return s.sendZoneOrOutputCommand(0x87, zone)
+	return s.sendBitmapCommand(0x87, s.cmdSize, zone)
 }
 
 // SetOutput sets the output at index to on (true) or off (false).
@@ -459,15 +454,7 @@ func (s *Satel) SetOutput(index int, value bool) error {
 	if value {
 		cmd = 0x88
 	}
-	return s.sendZoneOrOutputCommand(cmd, index)
-}
-
-func (s *Satel) sendZoneOrOutputCommand(cmd byte, id int) error {
-	// Discovery can return IDs beyond the range of the client's command bitmap.
-	if maxID := s.cmdSize * 8; id < 1 || id > maxID {
-		return fmt.Errorf("zone or output ID %d outside command range 1..%d", id, maxID)
-	}
-	return s.sendCmdWithResultCheck(s.prepareCommand(cmd, s.cmdSize, id))
+	return s.sendBitmapCommand(cmd, s.cmdSize, index)
 }
 
 // ClearTroubleMemory clears the panel’s trouble memory (requires usercode).
@@ -476,13 +463,23 @@ func (s *Satel) ClearTroubleMemory() error {
 	return s.sendCmdWithResultCheck(bytes)
 }
 
-func (s *Satel) prepareCommand(cmd byte, cmdSize int, index int) []byte {
-	// Subtracting 1 from index since Satel indexes from 0.
-	index = index - 1
-	data := make([]byte, cmdSize)
+func (s *Satel) sendBitmapCommand(cmd byte, bitmapSize, id int, suffix ...byte) error {
+	data, err := s.prepareCommand(cmd, bitmapSize, id)
+	if err != nil {
+		return err
+	}
+	return s.sendCmdWithResultCheck(append(data, suffix...))
+}
+
+func (s *Satel) prepareCommand(cmd byte, bitmapSize, id int) ([]byte, error) {
+	if maxID := bitmapSize * 8; id < 1 || id > maxID {
+		return nil, fmt.Errorf("%w: %d outside command range 1..%d", ErrInvalidID, id, maxID)
+	}
+	index := id - 1 // Device IDs are 1-based; bitmap offsets are 0-based.
+	data := make([]byte, bitmapSize)
 	data[index/8] = 1 << (index % 8)
 	bytes := append([]byte{cmd}, s.usercode...)
-	return append(bytes, data...)
+	return append(bytes, data...), nil
 }
 
 // Close shuts down the connection and blocks until the read loop has finished.

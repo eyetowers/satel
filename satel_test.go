@@ -365,19 +365,29 @@ func Test_decodeSatelDeviceInfo(t *testing.T) {
 	})
 }
 
-func TestZoneAndOutputCommandBounds(t *testing.T) {
+func TestCommandBounds(t *testing.T) {
 	cases := []struct {
-		name string
-		cmd  byte
-		send func(*Satel, int) error
+		name       string
+		cmd        byte
+		bitmapSize int
+		suffix     []byte
+		send       func(*Satel, int) error
 	}{
-		{"bypass", 0x86, (*Satel).ZoneBypass},
-		{"unbypass", 0x87, (*Satel).ZoneUnBypass},
-		{"output on", 0x88, func(s *Satel, id int) error { return s.SetOutput(id, true) }},
-		{"output off", 0x89, func(s *Satel, id int) error { return s.SetOutput(id, false) }},
+		{"arm", 0x81, 4, nil, func(s *Satel, id int) error { return s.ArmPartition(1, id) }},
+		{"arm no delay", 0x82, 4, []byte{0x80}, func(s *Satel, id int) error { return s.ArmPartitionNoDelay(2, id) }},
+		{"force arm", 0xA3, 4, nil, func(s *Satel, id int) error { return s.ForceArmPartition(3, id) }},
+		{"force arm no delay", 0xA0, 4, []byte{0x80}, func(s *Satel, id int) error { return s.ForceArmPartitionNoDelay(0, id) }},
+		{"disarm", 0x84, 4, nil, (*Satel).DisarmPartition},
+		{"clear alarm", 0x85, 4, nil, (*Satel).ClearAlarm},
+		{"alarm check", 0x13, 4, nil, (*Satel).AlarmCheck},
+		{"bypass", 0x86, 16, nil, (*Satel).ZoneBypass},
+		{"unbypass", 0x87, 16, nil, (*Satel).ZoneUnBypass},
+		{"output on", 0x88, 16, nil, func(s *Satel, id int) error { return s.SetOutput(id, true) }},
+		{"output off", 0x89, 16, nil, func(s *Satel, id int) error { return s.SetOutput(id, false) }},
 	}
 	for _, tc := range cases {
-		for _, id := range []int{-1, 0, 1, 128, 129, 256} {
+		maxID := tc.bitmapSize * 8
+		for _, id := range []int{-1, 0, 1, maxID, maxID + 1, 256} {
 			t.Run(fmt.Sprintf("%s/%d", tc.name, id), func(t *testing.T) {
 				// Given.
 				var written []byte
@@ -391,19 +401,20 @@ func TestZoneAndOutputCommandBounds(t *testing.T) {
 				err := tc.send(s, id)
 
 				// Then.
-				bitmap := make([]byte, 16)
+				bitmap := make([]byte, tc.bitmapSize)
 				switch id {
 				case 1:
 					bitmap[0] = 0x01
-				case 128:
-					bitmap[15] = 0x80
+				case maxID:
+					bitmap[tc.bitmapSize-1] = 0x80
 				default:
-					require.Error(t, err)
+					require.ErrorIs(t, err, ErrInvalidID)
+					require.False(t, ShouldReconnect(err))
 					require.Nil(t, written)
 					return
 				}
 				require.NoError(t, err)
-				require.Equal(t, frame(appendBytes([]byte{tc.cmd}, s.usercode, bitmap)...), written)
+				require.Equal(t, frame(appendBytes([]byte{tc.cmd}, s.usercode, bitmap, tc.suffix)...), written)
 			})
 		}
 	}
