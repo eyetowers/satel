@@ -90,21 +90,21 @@ func decodePartition(data []byte, lang language) (byte, uint64, string) {
 	return deviceType, uint64(partitionID), name
 }
 
-func decodeZone(data []byte, lang language) (byte, uint64, string, uint64) {
+func decodeZone(data []byte, lang language) (byte, byte, string, uint64) {
 	deviceType := data[0]
 	zoneID := data[1]
 	// Note: We are currently not handling the function byte.
 	name := decodeString(data[3:len(data)-1], lang)
 	partition := data[len(data)-1]
-	return deviceType, uint64(zoneID), name, uint64(partition)
+	return deviceType, zoneID, name, uint64(partition)
 }
 
-func decodeOutput(data []byte, lang language) (byte, uint64, OutputFunction, string) {
+func decodeOutput(data []byte, lang language) (byte, byte, OutputFunction, string) {
 	deviceType := data[0]
 	outputID := data[1]
 	outputFunction := OutputFunction(data[2])
 	name := decodeString(data[3:], lang)
-	return deviceType, uint64(outputID), outputFunction, name
+	return deviceType, outputID, outputFunction, name
 }
 
 func decodeString(data []byte, language language) string {

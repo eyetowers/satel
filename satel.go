@@ -272,6 +272,7 @@ func (s *Satel) keepConnectionAlive() {
 }
 
 func (s *Satel) getDeviceName(deviceType byte, deviceID int, expectedResposeSize int) (*Response, error) {
+	// Command 0xEE encodes zone and output 256 as byte 0 on the INTEGRA 256 Plus.
 	resp, err := s.sendCmd(ReadDeviceCmd, deviceType, byte(deviceID))
 	if err != nil {
 		return nil, fmt.Errorf("getting device (ID: %d) name : %w", deviceID, err)
@@ -305,7 +306,7 @@ func (s *Satel) GetOutputs() ([]Output, error) {
 	expectedResposeSize := 19
 	var outputs []Output
 
-	for i := 1; i < supportedOutputs; i++ {
+	for i := 1; i <= supportedOutputs; i++ {
 		resp, err := s.getDeviceName(outputDevice, i, expectedResposeSize)
 		if err != nil && err != ErrDeviceNotFound {
 			return nil, fmt.Errorf("getting output device(%d) name: %w", i, err)
@@ -314,13 +315,13 @@ func (s *Satel) GetOutputs() ([]Output, error) {
 			continue
 		}
 
-		deviceType, outputID, outputFunc, outputName := decodeOutput(resp.data, s.deviceLanguage)
-		if outputDevice != deviceType {
-			return nil, fmt.Errorf("getting output(%d) information, received response is not for output: %w", outputID, ErrProtocolViolation)
+		deviceType, wireID, outputFunc, outputName := decodeOutput(resp.data, s.deviceLanguage)
+		if outputDevice != deviceType || wireID != byte(i) {
+			return nil, fmt.Errorf("getting output(%d) information, got device type 0x%02X and ID %d: %w", i, deviceType, wireID, ErrProtocolViolation)
 		}
 
 		output := Output{
-			ID:       outputID,
+			ID:       uint64(i),
 			Name:     outputName,
 			Function: outputFunc,
 		}
@@ -337,7 +338,7 @@ func (s *Satel) GetZones() ([]Zone, error) {
 	var zones []Zone
 
 	partitions := make(map[uint64]Partition)
-	for i := 1; i < supportedZones; i++ {
+	for i := 1; i <= supportedZones; i++ {
 		resp, err := s.getDeviceName(zoneDevice, i, expectedResposeSize)
 		if err != nil && err != ErrDeviceNotFound {
 			return nil, fmt.Errorf("getting zone(%d) name: %w", i, err)
@@ -346,9 +347,9 @@ func (s *Satel) GetZones() ([]Zone, error) {
 			continue
 		}
 
-		deviceType, zoneID, name, partitionID := decodeZone(resp.data, s.deviceLanguage)
-		if zoneDevice != deviceType {
-			return nil, fmt.Errorf("getting zone(%d) information, received response is not for zone: %w", i, ErrProtocolViolation)
+		deviceType, wireID, name, partitionID := decodeZone(resp.data, s.deviceLanguage)
+		if zoneDevice != deviceType || wireID != byte(i) {
+			return nil, fmt.Errorf("getting zone(%d) information, got device type 0x%02X and ID %d: %w", i, deviceType, wireID, ErrProtocolViolation)
 		}
 
 		partition, exists := partitions[partitionID]
@@ -360,7 +361,7 @@ func (s *Satel) GetZones() ([]Zone, error) {
 			partitions[partitionID] = partition
 		}
 		zone := Zone{
-			ID:        zoneID,
+			ID:        uint64(i),
 			Name:      name,
 			Partition: partition,
 		}
