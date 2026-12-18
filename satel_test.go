@@ -364,3 +364,47 @@ func Test_decodeSatelDeviceInfo(t *testing.T) {
 		require.Error(t, errLong)
 	})
 }
+
+func TestZoneAndOutputCommandBounds(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  byte
+		send func(*Satel, int) error
+	}{
+		{"bypass", 0x86, (*Satel).ZoneBypass},
+		{"unbypass", 0x87, (*Satel).ZoneUnBypass},
+		{"output on", 0x88, func(s *Satel, id int) error { return s.SetOutput(id, true) }},
+		{"output off", 0x89, func(s *Satel, id int) error { return s.SetOutput(id, false) }},
+	}
+	for _, tc := range cases {
+		for _, id := range []int{-1, 0, 1, 128, 129, 256} {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, id), func(t *testing.T) {
+				// Given.
+				var written []byte
+				s := &Satel{cmdSize: 16, usercode: transformCode("0000"), cmdTimeout: CmdTimeout}
+				s.conn = stubConn{onWrite: func(data []byte) {
+					written = data
+					s.returnResponse(ResponseStatusCmd, byte(Ok))
+				}}
+
+				// When.
+				err := tc.send(s, id)
+
+				// Then.
+				bitmap := make([]byte, 16)
+				switch id {
+				case 1:
+					bitmap[0] = 0x01
+				case 128:
+					bitmap[15] = 0x80
+				default:
+					require.Error(t, err)
+					require.Nil(t, written)
+					return
+				}
+				require.NoError(t, err)
+				require.Equal(t, frame(appendBytes([]byte{tc.cmd}, s.usercode, bitmap)...), written)
+			})
+		}
+	}
+}

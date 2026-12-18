@@ -445,14 +445,12 @@ func (s *Satel) AlarmCheck(index int) error {
 
 // ZoneBypass bypasses the given zone (excludes it from arming).
 func (s *Satel) ZoneBypass(zone int) error {
-	bytes := s.prepareCommand(byte(0x86), s.cmdSize, zone)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendZoneOrOutputCommand(0x86, zone)
 }
 
 // ZoneUnBypass removes bypass from the given zone.
 func (s *Satel) ZoneUnBypass(zone int) error {
-	bytes := s.prepareCommand(byte(0x87), s.cmdSize, zone)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendZoneOrOutputCommand(0x87, zone)
 }
 
 // SetOutput sets the output at index to on (true) or off (false).
@@ -461,8 +459,15 @@ func (s *Satel) SetOutput(index int, value bool) error {
 	if value {
 		cmd = 0x88
 	}
-	bytes := s.prepareCommand(cmd, s.cmdSize, index)
-	return s.sendCmdWithResultCheck(bytes)
+	return s.sendZoneOrOutputCommand(cmd, index)
+}
+
+func (s *Satel) sendZoneOrOutputCommand(cmd byte, id int) error {
+	// Discovery can return IDs beyond the range of the client's command bitmap.
+	if maxID := s.cmdSize * 8; id < 1 || id > maxID {
+		return fmt.Errorf("zone or output ID %d outside command range 1..%d", id, maxID)
+	}
+	return s.sendCmdWithResultCheck(s.prepareCommand(cmd, s.cmdSize, id))
 }
 
 // ClearTroubleMemory clears the panel’s trouble memory (requires usercode).
