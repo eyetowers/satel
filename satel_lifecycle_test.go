@@ -127,6 +127,55 @@ func TestNew_WithMockServer_SubscribeRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 }
 
+type stateDispatchHandler struct {
+	IgnoreHandler
+	activeStates []StateType
+}
+
+func (h *stateDispatchHandler) OnTroublePart3(_ int, category Trouble3Type, active, _ bool) {
+	if active && category == LowBattery {
+		h.activeStates = append(h.activeStates, TroublePart3)
+	}
+}
+
+func (h *stateDispatchHandler) OnTroublePart4(_ int, active, _ bool) {
+	if active {
+		h.activeStates = append(h.activeStates, TroublePart4)
+	}
+}
+
+func (h *stateDispatchHandler) OnZoneIsolate(_ int, active, _ bool) {
+	if active {
+		h.activeStates = append(h.activeStates, ZoneIsolate)
+	}
+}
+
+func TestReadDispatchesStateUpdates(t *testing.T) {
+	// Given.
+	client, panel := net.Pipe()
+	defer silentClose(panel)
+	h := &stateDispatchHandler{}
+	s := &Satel{conn: client, handler: h, done: make(chan bool)}
+	go s.read()
+	defer silentClose(s)
+	require.NoError(t, panel.SetWriteDeadline(time.Now().Add(2*time.Second)))
+
+	// When.
+	for _, payload := range [][]byte{
+		{byte(TroublePart3), 16: 0x01, 60: 0}, // Low battery on the first radio device.
+		{byte(TroublePart4), 0x02, 30: 0},
+		{byte(ZoneIsolate), 0x04, 16: 0},
+	} {
+		_, err := panel.Write(frame(payload...))
+		require.NoError(t, err)
+	}
+	require.NoError(t, panel.Close())
+	<-s.done
+
+	// Then.
+	require.Equal(t, []StateType{TroublePart3, TroublePart4, ZoneIsolate}, h.activeStates)
+}
+
 func TestNewWithConn_WithMockServer(t *testing.T) {
 	// Given.
 	addr, listener := mockSatelServer(t)

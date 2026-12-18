@@ -3,6 +3,7 @@ package satel
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -32,14 +33,16 @@ func validateUsercode(usercode string) error {
 	return nil
 }
 
-func transformSubscription(bytes ...StateType) []byte {
+func transformSubscription(states ...StateType) ([]byte, error) {
 	payload := make([]byte, 13)
 	payload[0] = subscribeCmd
-	for _, b := range bytes {
-		pos := b/8 + 1
-		payload[pos] |= 1 << (b % 8)
+	for _, state := range states {
+		if state > ZoneIsolate {
+			return nil, fmt.Errorf("%w: %d", ErrInvalidStateType, state)
+		}
+		payload[1+state/8] |= 1 << (state % 8)
 	}
-	return payload
+	return payload, nil
 }
 
 func transformCode(code string) []byte {
