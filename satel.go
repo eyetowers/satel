@@ -235,12 +235,12 @@ func newConfig(conn net.Conn, usercode string, opts ...Option) (*Satel, error) {
 
 	go s.read()
 
-	model, version, language, err := s.getSatelDeviceInfo()
+	model, _, language, err := s.getSatelDeviceInfo()
 	if err != nil {
 		_ = s.Close()
 		return nil, fmt.Errorf("getting satel device info : %w", err)
 	}
-	if version[0] == '2' && model == INTEGRA256Plus {
+	if model == INTEGRA256Plus {
 		_ = s.Close()
 		return nil, fmt.Errorf("satel device model %q not yet supported", model.String())
 	}

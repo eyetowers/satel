@@ -194,6 +194,47 @@ func TestNewWithConn_WithMockServer(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestNewWithConnRejectsINTEGRA256Plus(t *testing.T) {
+	for _, firmware := range []string{"12520260326", "20020260326"} {
+		t.Run(firmware[:3], func(t *testing.T) {
+			// Given.
+			client, panel := net.Pipe()
+			defer silentClose(client)
+			defer silentClose(panel)
+			require.NoError(t, panel.SetDeadline(time.Now().Add(2*time.Second)))
+
+			type result struct {
+				client *Satel
+				err    error
+			}
+			opened := make(chan result, 1)
+
+			// When.
+			go func() {
+				s, err := NewWithConn(client, "0000")
+				opened <- result{s, err}
+			}()
+			requests := bufio.NewScanner(panel)
+			requests.Split(scan)
+			require.True(t, requests.Scan(), "expected panel identification request")
+			cmd, data, err := decomposePayload(requests.Bytes()...)
+			require.NoError(t, err)
+			require.Equal(t, SatelDeviceInfoCmd, cmd)
+			require.Empty(t, data)
+			info := append([]byte{cmd, byte(INTEGRA256Plus)}, firmware...)
+			_, err = panel.Write(frame(append(info, byte(English), 0)...))
+			require.NoError(t, err)
+
+			// Then.
+			require.False(t, requests.Scan(), "no commands after identifying an unsupported panel")
+			require.NoError(t, requests.Err(), "panel should receive EOF, not a read timeout")
+			got := <-opened
+			require.Nil(t, got.client)
+			require.EqualError(t, got.err, `satel device model "INTEGRA 256 Plus" not yet supported`)
+		})
+	}
+}
+
 func TestClose_AfterClose_ReturnsErrorOnSend(t *testing.T) {
 	// Given.
 	addr, listener := mockSatelServer(t)
