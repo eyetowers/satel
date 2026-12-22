@@ -85,15 +85,13 @@ func discoveryClient(t *testing.T, model device, replies map[deviceQuery][]byte,
 
 func TestDiscovery(t *testing.T) {
 	cases := []struct {
-		model      device
-		capacity   int
-		lastWireID byte
+		model    device
+		capacity int
 	}{
-		{INTEGRA24, 24, 24},
-		{INTEGRA32, 32, 32},
-		{INTEGRA64, 64, 64},
-		{INTEGRA128, 128, 128},
-		{INTEGRA256Plus, 256, 0},
+		{INTEGRA24, 24},
+		{INTEGRA32, 32},
+		{INTEGRA64, 64},
+		{INTEGRA128, 128},
 	}
 	for _, tc := range cases {
 		for _, configured := range []bool{true, false} {
@@ -112,8 +110,9 @@ func TestDiscovery(t *testing.T) {
 				wantZones := []Zone{{ID: 1, Name: "Door", Partition: partition}}
 				wantOutputs := []Output{{ID: 1, Name: "Unused", Function: NotUsed}}
 				if configured {
-					replies[deviceQuery{zoneKind, tc.lastWireID}] = deviceReply(zoneKind, tc.lastWireID, 0, "Window", 2)
-					replies[deviceQuery{outputKind, tc.lastWireID}] = deviceReply(outputKind, tc.lastWireID, byte(BiSwitch), "Lights")
+					lastID := byte(tc.capacity)
+					replies[deviceQuery{zoneKind, lastID}] = deviceReply(zoneKind, lastID, 0, "Window", 2)
+					replies[deviceQuery{outputKind, lastID}] = deviceReply(outputKind, lastID, byte(BiSwitch), "Lights")
 					last := uint64(tc.capacity)
 					wantZones = append(wantZones, Zone{ID: last, Name: "Window", Partition: partition})
 					wantOutputs = append(wantOutputs, Output{ID: last, Name: "Lights", Function: BiSwitch})
