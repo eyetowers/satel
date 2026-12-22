@@ -16,6 +16,8 @@ Go client library for the **Satel Integra** alarm system. It talks to an Integra
 - Go 1.25+
 - Integra panel with TCP access (direct or via ETHM-1/ETHM-2)
 
+INTEGRA 256 Plus is not supported; see [#43](https://github.com/eyetowers/satel/issues/43).
+
 ## Installation
 
 ```bash
